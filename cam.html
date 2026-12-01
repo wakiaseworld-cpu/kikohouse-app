@@ -188,7 +188,7 @@ $('dl').addEventListener('click',()=>{
   document.body.append(a);a.click();a.remove();
 });
 $('code').addEventListener('submit',e=>{e.preventDefault();const v=$('codeIn').value.trim();if(v){set('kh-token',v);$('login').hidden=true;if(lastBlob)send();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopStream();}else if(!stream&&!busy)cam();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){try{pv.pause();}catch(_){}}else if(!busy){if(stream&&stream.getVideoTracks().some(t=>t.readyState==='live')){if(pv.srcObject!==stream)pv.srcObject=stream;pv.play().catch(()=>{});}else cam();}});
 if(!get('kh-token'))$('login').hidden=false;
 cam();
 </script>
