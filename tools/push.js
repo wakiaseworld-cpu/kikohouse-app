@@ -4,6 +4,9 @@
   var pending=function(){if(!window.caches)return;caches.open('kh-go').then(function(c){return c.match('go').then(function(r){if(!r)return;return r.json().then(function(j){c.delete('go');if(j&&Date.now()-j.at<120000)goTo(j.go);});});}).catch(function(){});};
   if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.khGo!=null){if(window.caches)caches.open('kh-go').then(function(c){c.delete('go');});goTo(e.data.khGo);}});
   pending();document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(pending,300);});
+  // 撮影アイコン（cam.html から開いた方）では通知を受けない。キコハウスの方と二重に届くため（2026/12/01）
+  var camApp=false;try{camApp=localStorage.getItem('kh-camapp')==='1';}catch(_){}
+  if(camApp){try{localStorage.removeItem('kh-push');}catch(_){}if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(function(r){return r&&r.pushManager?r.pushManager.getSubscription():null;}).then(function(s){if(s)return s.unsubscribe();}).catch(function(){});return;}
   if(!('Notification' in window)||!('serviceWorker' in navigator)||!window.firebase)return;
   var CFG=__FIREBASE__,VAPID='__VAPID__';
   var list=document.getElementById('pgList');if(!list)return;

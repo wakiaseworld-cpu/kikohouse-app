@@ -16,6 +16,8 @@
 <script>
 // 撮影の仕組みはアプリの中の1つだけにした（2026/12/01 クロ）。このページはアプリを開いて、すぐ撮影を始めるだけ
 // ログイン用の #t=… が付いていたら、そのままアプリの入口に渡す
+// このアイコンから開いた方では通知を受けない（キコハウスの方と二重になるため）。印は撮影アイコン側の保存場所にだけ残る
+try{localStorage.setItem('kh-camapp','1');}catch(_){}
 location.replace('./' + (/t=/.test(location.hash) ? location.hash : '#cam'));
 </script>
 </body>
