@@ -90,8 +90,17 @@ function stopStream(){if(stream){stream.getTracks().forEach(t=>{try{t.stop();}ca
 async function gum(f){return navigator.mediaDevices.getUserMedia({video:{facingMode:f,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});}
 async function cam(){
   stopStream();
-  try{stream=await gum(facing);}catch(e){say('カメラを使えませんでした');return;}
-  if(!mic){try{mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false});}catch(_){mic=null;}}
+  try{
+    if(!mic){
+      const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:true});
+      const at=s.getAudioTracks();if(at.length)mic=new MediaStream(at);
+      stream=new MediaStream(s.getVideoTracks());
+    }else{
+      stream=await gum(facing);
+    }
+  }catch(e){
+    try{stream=await gum(facing);}catch(_){say('カメラを使えませんでした');return;}
+  }
   pv.srcObject=stream;pv.play().catch(()=>{});
 }
 function b64(blob){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const s=String(fr.result),i=s.indexOf('base64,');res(i>=0?s.slice(i+7):'');};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob);});}
