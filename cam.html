@@ -92,6 +92,7 @@ async function gum(f){return navigator.mediaDevices.getUserMedia({video:{facingM
 async function cam(){
   stopStream();
   try{stream=await gum(facing);}catch(e){say('カメラを使えませんでした');return;}
+  pv.style.transform=facing==='user'?'scaleX(-1)':'none';
   pv.srcObject=stream;pv.play().catch(()=>{});
 }
 function b64(blob){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const s=String(fr.result),i=s.indexOf('base64,');res(i>=0?s.slice(i+7):'');};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob);});}
@@ -100,7 +101,9 @@ async function send(){
   say('保存しています…');
   try{
     const b=await b64(lastBlob);
-    const r=await fetch(API,{method:'POST',body:JSON.stringify({token:tok,fn:'setlog_add',args:[b,lastMeta.mime,$('cap').value.trim().slice(0,200),lastMeta.id,lastMeta.at]})});
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),30000);
+    const r=await fetch(API,{method:'POST',signal:ctl.signal,body:JSON.stringify({token:tok,fn:'setlog_add',args:[b,lastMeta.mime,$('cap').value.trim().slice(0,200),lastMeta.id,lastMeta.at]})});
+    clearTimeout(to);
     const j=await r.json();
     if(j.error)throw new Error(j.error);
     sendFailed=false;
@@ -111,10 +114,13 @@ async function send(){
     say('送れませんでした。シャッターでもう一度送れます');
   }finally{shut.disabled=false;}
 }
-function cropDraw(g,src,dx,dy,dw,dh){
+function cropDraw(g,src,dx,dy,dw,dh,mir){
   const vw=src.videoWidth,vh=src.videoHeight;if(!vw||!vh)return;
   const ta=dw/dh;let cw,ch;if(vw/vh<ta){cw=vw;ch=vw/ta;}else{ch=vh;cw=vh*ta;}
-  try{g.drawImage(src,(vw-cw)/2,(vh-ch)/2,cw,ch,dx,dy,dw,dh);}catch(_){}
+  try{
+    if(mir){g.save();g.translate(dx+dw,dy);g.scale(-1,1);g.drawImage(src,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,dw,dh);g.restore();}
+    else g.drawImage(src,(vw-cw)/2,(vh-ch)/2,cw,ch,dx,dy,dw,dh);
+  }catch(_){}
 }
 async function rec(){
   if(busy||!stream||!pv.videoWidth)return;busy=true;sendFailed=false;shut.disabled=true;after.hidden=true;say('');
@@ -124,11 +130,11 @@ async function rec(){
   g.fillStyle='#000';g.fillRect(0,0,1280,720);
   let frozen=null,phase=0;
   const draw=()=>{
-    if(!star){cropDraw(g,pv,0,0,1280,720);return;}
-    if(phase===0){cropDraw(g,pv,0,0,640,720);}
+    if(!star){cropDraw(g,pv,0,0,1280,720,facing==='user');return;}
+    if(phase===0){cropDraw(g,pv,0,0,640,720,true);}
     else{
       if(frozen)g.drawImage(frozen,0,0);
-      if(backVideo&&backVideo.videoWidth)cropDraw(g,backVideo,640,0,640,720);
+      if(backVideo&&backVideo.videoWidth)cropDraw(g,backVideo,640,0,640,720,false);
       g.fillStyle='#fff';g.fillRect(637,0,6,720);
     }
   };
@@ -143,11 +149,11 @@ async function rec(){
   if(star){
     await new Promise(res=>setTimeout(res,1000));
     frozen=document.createElement('canvas');frozen.width=640;frozen.height=720;
-    cropDraw(frozen.getContext('2d'),pv,0,0,640,720);
+    cropDraw(frozen.getContext('2d'),pv,0,0,640,720,true);
     stopStream();
     try{
       const bs=await gum('environment');
-      backVideo=document.createElement('video');backVideo.muted=true;backVideo.playsInline=true;backVideo.setAttribute('playsinline','');backVideo.srcObject=bs;await backVideo.play().catch(()=>{});
+      backVideo=document.createElement('video');backVideo.muted=true;backVideo.playsInline=true;backVideo.setAttribute('playsinline','');backVideo.srcObject=bs;await Promise.race([backVideo.play().catch(()=>{}),new Promise(res=>setTimeout(res,800))]);
       backVideo.__stream=bs;
     }catch(_){}
     phase=1;
@@ -155,7 +161,7 @@ async function rec(){
   }else{
     await new Promise(res=>setTimeout(res,2000));
   }
-  if(r.state!=='inactive')r.stop();await stopped;clearInterval(timer);
+  if(r.state!=='inactive')r.stop();await Promise.race([stopped,new Promise(res=>setTimeout(res,1500))]);clearInterval(timer);
   prog.style.transition='none';prog.style.width='0';
   if(backVideo){if(backVideo.__stream)backVideo.__stream.getTracks().forEach(t=>{try{t.stop();}catch(_){}});backVideo=null;}
   if(star)cam();
