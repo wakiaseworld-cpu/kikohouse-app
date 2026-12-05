@@ -540,7 +540,7 @@ function paintStat(){const el2=$('stat');if(!el2)return;const n=S.now;let st=nul
   else if(n.state==='wait'){t='みんなを待っています（あと'+Math.max(0,15-Math.floor((now()-(n.at||0))/1000))+'秒）';bg=true;spin=true;who=true;}
   else if(n.ended){t='おわり';sub='次の動画を追加してください';bg=true;glow='url';}
   else if(n.state==='play'&&(n.at||0)>now()){t='まもなく始まります';spin=true;bg=st!==2;}
-  else if(n.state==='play'){if(st!==1){if(stuck>=3&&st!==3){t='▶ を押してください';mini=true;glow='pp';}else{t='読み込み中';sub='そのままお待ちください';spin=true;bg=false;mini=true;}}
+  else if(n.state==='play'){if(st!==1){if(stuck>=3&&st!==3){t=iOS?'画面をタップすると流れます':'▶ を押してください';mini=true;glow='pp';}else{t='読み込み中';sub='そのままお待ちください';spin=true;bg=false;mini=true;}}
     else if(forced){t='音なし：画面のどこかをさわると音が出ます';mini=true;glow='';}}
   else if(n.state==='pause'){t=(n.by===cid?'自分':nameOf(n.by)||'だれか')+'が止めました';sub='続きは ▶';bg=st===null||st===-1||st===5;mini=!bg;glow='pp';}
   // 読み込み中のまま10秒たったら読み込み直す
@@ -1053,7 +1053,12 @@ setInterval(()=>{if(!P||!ready)return;const n=S.now;paintTime();
 // 音なしで流しているとき（ブラウザに止められたとき）は、画面のどこかをさわったら音を戻す
 setInterval(()=>{if($('mem'))paint();},60000);
 // テレビ（Nebulaなど）のリモコンは「さわった」にならないので、キーを押したときも音を戻す
-{const back=()=>{if(!forced||!P||!ready)return;forced=false;plog('さわった・キーを押した：音を戻す');sound();const n=S.now;if(n&&n.state==='play'){try{P.playVideo();}catch(_){}}paint();};document.addEventListener('pointerdown',back,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')return;if(TVD&&/^Arrow/.test(e.key))return;back();},true);}
+// iPhone・iPadは、ページのどこかをさわったら、自分だけ止まっている動画も音ありで流す（▶ を探して押さなくていい）
+// iPhone・iPadでは pointerdown はブラウザの「さわった」にならないので、touchend と click でも見る
+{const back=()=>{if(!P||!ready)return;const n=S.now;let stop=false,mu=false;
+  if(iOS&&n&&n.state==='play'&&!((n.at||0)>now())){try{stop=[0,1,3].indexOf(P.getPlayerState())<0;}catch(_){}try{mu=ls('mute')!=='1'&&P.isMuted()===true;}catch(_){}}
+  if(!forced&&!stop&&!mu)return;forced=false;plog('さわった・キーを押した：音ありで流す');sound();if(n&&n.state==='play'){if(stop){late=true;stuck=0;applying=0;}try{P.playVideo();}catch(_){}}paint();};
+  document.addEventListener('pointerdown',back,true);document.addEventListener('touchend',back,true);document.addEventListener('click',back,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')return;if(TVD&&/^Arrow/.test(e.key))return;back();},true);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!pip&&!iOS)applying=Date.now()+864e5;}else{applying=0;apply();beat();}putBg();});
 
 // テレビ（Android）のリモコン：上下左右で、となりのボタンへ移る。選んでいるところはオレンジの太枠。動画（YouTubeの中）は選ばない（中に入ると出てこられないため）
