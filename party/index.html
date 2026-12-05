@@ -566,7 +566,7 @@ function ytLoad(vid,start,play){start=start||0;ytAt=Date.now();
   let L=[],cur='';try{L=P.getPlaylist()||[];cur=(P.getVideoData()||{}).video_id||'';}catch(_){}
   // 同じ動画の中で飛ぶだけなら、音は消さない（消すと、戻すときにiPhone・iPadが止めてしまい、音なしになる）
   if(cur===vid){try{P.seekTo(start,true);play?P.playVideo():P.pauseVideo();}catch(_){}return;}
-  if(play&&start>2){joinFix={vid,at:Date.now(),sk:0};const w=$('wrap');if(w)w.classList.add('joining');try{P.mute();}catch(_){}}
+  if(play&&start>2){joinFix={vid,at:Date.now(),sk:0};const w=$('wrap');if(w)w.classList.add('joining');}
   const i=L.indexOf(vid);
   if(i>=0){P.playVideoAt(i);if(start>1)setTimeout(()=>{try{P.seekTo(start,true);}catch(_){}},500);if(!play)setTimeout(()=>{try{P.pauseVideo();}catch(_){}},700);return;}
   const list=[vid].concat(S.queue.map(x=>x&&x.vid).filter(v=>v&&v!==vid)).slice(0,50);
@@ -578,7 +578,7 @@ function apply(){const n=S.now;if(!P||!ready)return;setRate(1);
   const want=exp(n);
   // 動画が変わったら、止められたときの消音はいったんやめる（止められたら、また音なしで流す）
   if(loaded!==n.vid){try{P.setPlaybackRate(1);}catch(_){}rate=1;learn.last=0;noSeek=0;fixPos.fx=null;loaded=n.vid;applying=Date.now()+2500;stuck=0;late=n.state==='play';perr=null;forced=false;
-    if(n.state==='wait'){wAt=Date.now();pre=true;try{P.mute();}catch(_){}ytLoad(n.vid,want,true);return;}
+    if(n.state==='wait'){wAt=Date.now();pre=true;if(!iOS)try{P.mute();}catch(_){}ytLoad(n.vid,want,true);return;}
     if(pre){pre=false;sound();}
     ytLoad(n.vid,want,n.state==='play');return;}
   if(n.state==='wait'){if(!pre){const s2=P.getPlayerState();if(s2===1||s2===3){applying=Date.now()+1500;P.pauseVideo();}markReady();}return;}
@@ -615,6 +615,7 @@ function onState(e){const st=e.data,n=S.now;if(st===1){if(!playAt)playAt=Date.no
   if(joinFix&&(Date.now()-joinFix.at>8000||!n||n.vid!==joinFix.vid))endJoin();
   if(joinFix&&st===1&&actual()===joinFix.vid){const w=exp(n),c=P.getCurrentTime()||0;if(Math.abs(c-w)>2){if(Date.now()-joinFix.sk>1500){joinFix.sk=Date.now();applying=Date.now()+1500;try{P.seekTo(w,true);}catch(_){}}}else endJoin();}
   try{plog('状態：'+({'-1':'未開始','0':'終わり','1':'再生','2':'一時停止','3':'読み込み','5':'準備'}[st]||st)+' '+(P.getCurrentTime()||0).toFixed(1)+'秒');}catch(_){}
+  if(st===2&&unTry.on&&n&&n.state==='play'&&iOS){unTry.on=false;plog('音を戻したら止められた：流しなおす');setTimeout(()=>{try{P&&P.playVideo();}catch(_){}},300);paint();return;}
   if(st===2&&unTry.on&&n&&n.state==='play'){unTry.on=false;forced=true;unTry.gap=Math.min(30000,Math.max(2000,unTry.gap*2));plog('音を戻したら止められた：音なしに戻す');try{P.mute();P.playVideo();}catch(_){}paint();return;}
   if(iOS&&st!==0){let v='';try{v=(P.getVideoData()||{}).video_id||'';}catch(_){}if(v&&loaded&&v!==loaded){if(!autoNext())paint();return;}}
   if(n&&n.state==='wait'&&n.vid===loaded){if(pre&&st===1){pre=false;applying=Date.now()+1500;try{P.pauseVideo();P.seekTo(n.pos||0,true);}catch(_){}markReady();sound();}else if(st===1&&Date.now()>=applying){applying=Date.now()+1500;try{P.pauseVideo();P.seekTo(n.pos||0,true);}catch(_){}}paint();return;}
@@ -832,7 +833,7 @@ function build(){const A=$('app');A.textContent='';
   const pp=btn('pp',null,()=>{const n=S.now;plog('ボタン：▶/⏸');
     if(needTap&&n){needTap=false;miss=0;tapLoad(n.vid,n.state==='play'?exp(n):(n.pos||0));paint();return;}
     if(!n||n.state==='wait')return;if(n.state!=='play')autoPip();
-    if(n.state==='play'&&P&&ready&&!localPlay()){late=true;applying=0;stuck=0;try{P.playVideo();}catch(_){}apply();paint();return;}
+    if(n.state==='play'&&P&&ready&&!localPlay()){late=true;applying=0;stuck=0;forced=false;sound();try{P.playVideo();}catch(_){}apply();paint();return;}
     if(n.state==='play'){if(P&&ready){applying=Date.now()+1500;P.pauseVideo();}setNow({state:'pause',pos:cur()});savePos();}
     else{if(P&&ready){applying=Date.now()+1500;P.playVideo();}setNow({state:'play',pos:n.ended?0:cur(),ended:false});}});pp.id='pp';pp.setAttribute('aria-label','再生／一時停止');
   const ppw=el('span','ppw'),bd=el('span','badge');bd.id='badge';bd.hidden=true;ppw.append(pp,bd);
@@ -1045,9 +1046,9 @@ setInterval(()=>{if(!P||!ready)return;const n=S.now;paintTime();
   else if(!forced&&!casting&&!pre&&!joinFix&&ls('mute')!=='1'&&n.state==='play'&&st===1&&!document.hidden&&!unTry.on&&Date.now()-muteAt>1500){let m=false;try{m=P.isMuted();}catch(_){}if(m===true)tryUnmute('消音ボタン以外で消音になった：音を戻す');}
   if(n.state==='play'&&st===1&&playAt&&Date.now()-playAt<2000){stuck=0;return;}
   if(n.state==='play'&&st===1){const c0=pcur(),d=c0-exp(n);if(Math.abs(d)>0.6)plog('ずれ '+d.toFixed(1)+'秒（先回り '+lead.toFixed(1)+'）');if(Math.abs(d)>1.2){learn(d);fixPos(c0);}else{fixN=0;learn.last=0;nudge(d);}stuck=0;}
-  else if(n.state==='play'&&st!==3&&!atEnd(st,exp(n))){stuck++;late=true;if(stuck===2)P.playVideo();if(stuck===3&&!document.hidden){forced=true;try{P.mute();P.playVideo();}catch(_){}}
+  else if(n.state==='play'&&st!==3&&!atEnd(st,exp(n))){stuck++;late=true;if(stuck===2)P.playVideo();if(stuck===3&&!document.hidden){if(iOS){try{P.playVideo();}catch(_){}}else{forced=true;try{P.mute();P.playVideo();}catch(_){}}}
     // それでも止まっているとき（電話中など）は、5秒ごとに音なしで流しなおしてみる。電話が終われば押さなくても流れる
-    if(stuck>3&&stuck%5===0&&!document.hidden){forced=true;plog('止まったまま：音なしで流しなおす');try{P.mute();P.playVideo();}catch(_){}}if(stuck>=3)paint();}
+    if(stuck>3&&stuck%5===0&&!document.hidden){if(iOS){plog('止まったまま：流しなおす');try{P.playVideo();}catch(_){}}else{forced=true;plog('止まったまま：音なしで流しなおす');try{P.mute();P.playVideo();}catch(_){}}}if(stuck>=3)paint();}
   if(!(n.state==='play'&&st===1))setRate(1);},1000);
 // 音なしで流しているとき（ブラウザに止められたとき）は、画面のどこかをさわったら音を戻す
 setInterval(()=>{if($('mem'))paint();},60000);
