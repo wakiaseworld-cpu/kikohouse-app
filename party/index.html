@@ -562,10 +562,11 @@ setInterval(()=>{checkStart();paintStat();},1000);
 let joinFix=null;
 function endJoin(){if(!joinFix)return;joinFix=null;const w=$('wrap');if(w)w.classList.remove('joining');sound();}
 function ytLoad(vid,start,play){start=start||0;ytAt=Date.now();
-  if(iOS&&play&&start>2){joinFix={vid,at:Date.now(),sk:0};const w=$('wrap');if(w)w.classList.add('joining');try{P.mute();}catch(_){}}
   if(!iOS){if(play)P.loadVideoById({videoId:vid,startSeconds:start});else P.cueVideoById({videoId:vid,startSeconds:start});return;}
   let L=[],cur='';try{L=P.getPlaylist()||[];cur=(P.getVideoData()||{}).video_id||'';}catch(_){}
+  // 同じ動画の中で飛ぶだけなら、音は消さない（消すと、戻すときにiPhone・iPadが止めてしまい、音なしになる）
   if(cur===vid){try{P.seekTo(start,true);play?P.playVideo():P.pauseVideo();}catch(_){}return;}
+  if(play&&start>2){joinFix={vid,at:Date.now(),sk:0};const w=$('wrap');if(w)w.classList.add('joining');try{P.mute();}catch(_){}}
   const i=L.indexOf(vid);
   if(i>=0){P.playVideoAt(i);if(start>1)setTimeout(()=>{try{P.seekTo(start,true);}catch(_){}},500);if(!play)setTimeout(()=>{try{P.pauseVideo();}catch(_){}},700);return;}
   const list=[vid].concat(S.queue.map(x=>x&&x.vid).filter(v=>v&&v!==vid)).slice(0,50);
@@ -686,7 +687,7 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.isC
 // 詳細設定
 function openSet(){const ov=el('div','ov'),sh=el('div','sheet sset');sh.append(el('h3',null,'詳細設定'));
   const row=(t,on,f)=>{const r=el('div','srow');const b=btn('tg'+(on()?' on':''),on()?'オン':'オフ',()=>{f();b.classList.toggle('on',on());b.textContent=on()?'オン':'オフ';});r.append(el('span',null,t),b);sh.append(r);};
-  row('YouTubeのボタンを出す',()=>ls('ytc')==='1',()=>{ls('ytc',ls('ytc')==='1'?0:1);if(!pip){try{P&&P.destroy();}catch(_){}P=null;make($('stage'));}paint();});
+  row('YouTubeのボタンを出す',()=>ls('ytc')==='1',()=>{ls('ytc',ls('ytc')==='1'?0:1);if(!pip&&!iOS){try{P&&P.destroy();}catch(_){}P=null;make($('stage'));}paint();});
   if(window.documentPictureInPicture)row('自動小窓',()=>ls('apip')==='1',()=>{ls('apip',ls('apip')==='1'?0:1);});
   const lv=btn('pk off','退出',()=>{ov.remove();leave();});
   const lg=btn('pk','動きの記録（調べる用）',()=>{const ov2=el('div','ov'),s2=el('div','sheet hsheet'),hd=el('div','fhd');hd.append(el('b',null,'動きの記録'),btn('ic','✕',()=>ov2.remove()));
