@@ -46,18 +46,38 @@
     if (j.ok) set('kh-boot', JSON.stringify(j.v));
     return j.v || null;
   };
+  // 開くのを速くする（2026/12/27 アイデア145）：復号した中身を端末（IndexedDB）にとっておき、
+  // app.bin の印（ETag）が同じならそれを使う。印が変わったときと、新しい版で読み直すときだけ取り直して復号する。
+  const tagOf = r => String(r && (r.headers.get('etag') || r.headers.get('last-modified')) || '').replace(/^W\//, '');
+  const db = () => new Promise((ok, ng) => { const q = indexedDB.open('kh-app', 1); q.onupgradeneeded = () => q.result.createObjectStore('b'); q.onsuccess = () => ok(q.result); q.onerror = () => ng(q.error); });
+  const idbGet = async () => { try { const d = await db(); return await new Promise(ok => { const r = d.transaction('b').objectStore('b').get('cur'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (_) { return null; } };
+  const idbPut = async v => { try { const d = await db(); d.transaction('b', 'readwrite').objectStore('b').put(v, 'cur'); } catch (_) {} };
+  const head = () => Promise.race([fetch('app.bin', { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? tagOf(r) : '').catch(() => ''), new Promise(ok => setTimeout(() => ok(null), 2500))]);
+  const keyId = b => String(b && b.key || '').slice(0, 8);
+  let tag = '';
   const open = async b => {
-    const buf = await (await fetch('app.bin', { cache: 'no-cache' })).arrayBuffer();
+    const res = await fetch('app.bin', { cache: 'no-cache' });
+    const buf = await res.arrayBuffer();
+    tag = tagOf(res) || tag;
     const raw = Uint8Array.from(atob(b.key), c => c.charCodeAt(0));
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)));
+    const h = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)));
+    if (tag) idbPut({ tag, k: keyId(b), html: h });
+    return h;
   };
   let html = null;
-  try { if (boot && boot.key) html = await open(boot); } catch (_) {}
+  let fresh = false; try { fresh = sessionStorage.getItem('kh-fresh') === '1'; sessionStorage.removeItem('kh-fresh'); } catch (_) {}
+  if (!fresh && boot && boot.key && window.indexedDB) {
+    const [c, t] = await Promise.all([idbGet(), head()]);
+    if (c && c.html && c.k === keyId(boot) && (t === null || t === '' ? !navigator.onLine || t === null : t === c.tag)) { html = c.html; tag = c.tag; }
+    else if (t) tag = t;
+  }
+  if (html == null) { try { if (boot && boot.key) html = await open(boot); } catch (_) {} }
   if (html == null) {
     try { boot = await refresh(); if (boot && boot.key) html = await open(boot); } catch (_) {}
   }
   if (html == null) { if (boot !== null || navigator.onLine) document.body.textContent = '開けませんでした。少し待ってから開き直してください。'; return; }
+  try { if (tag) sessionStorage.setItem('kh-bin-tag', tag); } catch (_) {}
   document.open(); document.write(html); document.close();
 })();
 </script>
