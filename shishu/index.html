@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>シシュたろう</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+html,body{margin:0;height:100%;background:#d6e9cf;color:#1f3a5f;font-family:"DotGothic16","Hiragino Sans",system-ui,sans-serif}
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box;text-align:center}
+a{color:inherit;font-weight:700;padding:12px 24px;border:2px solid currentColor;text-decoration:none}a[hidden]{display:none}
+</style>
+</head>
+<body>
+<main><div id="msg">よみこみちゅう...</div><a id="back" href="../app.html" hidden>キコハウスに戻る</a></main>
+<script>
+// 本体はここには置いていない。キコハウスにログインした人だけが、ドライブから読み込む。
+(async function () {
+  const API = 'https://script.google.com/macros/s/AKfycbyNjses9QwU8f575Ua9wLQ-Io2WirPL1S7JeZxGMR5IBaDmWynmoPgIwM6bN5ZLl5Fp8g/exec';
+  const get = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} };
+  const fail = t => { document.getElementById('msg').textContent = t; document.getElementById('back').hidden = false; };
+  const post = (u, o) => fetch(u, { method: 'POST', body: JSON.stringify(o), credentials: 'omit' }).then(r => r.json());
+  const tok = get('kh-token'); if (!tok) return location.replace('../');
+  const db = () => new Promise((ok, ng) => { const q = indexedDB.open('kh-shishu', 1); q.onupgradeneeded = () => q.result.createObjectStore('b'); q.onsuccess = () => ok(q.result); q.onerror = () => ng(q.error); });
+  const dget = async () => { try { const d = await db(); return await new Promise(ok => { const r = d.transaction('b').objectStore('b').get('app'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (_) { return null; } };
+  const dput = async v => { try { const d = await db(); d.transaction('b', 'readwrite').objectStore('b').put(v, 'app'); } catch (_) {} };
+  let c = null; try { c = JSON.parse(get('kh-shishu')); } catch (_) {}
+  const conf = async () => {
+    const j = await post(API, { token: tok, fn: 'shishu_getCfg', args: [] });
+    if (j.error === 'auth') { set('kh-token', null); set('kh-shishu', null); location.replace('../'); return null; }
+    if (!j.v || !j.v.key) throw new Error(j.error || 'cfg'); set('kh-shishu', JSON.stringify(j.v)); return j.v;
+  };
+  const load = async have => { const j = await post(c.url, { op: 'app', key: c.key, have }); if (j.error) throw new Error(j.error); if (j.html) await dput({ v: j.v, html: j.html }); return j; };
+  const open = h => {
+    const o = c.who === 'owner' ? 'いばやし' : 'はまもと';
+    const s = '<script>window.__shishuKiko=' + JSON.stringify({ who: c.who, other: o, back: '../app.html', cfg: { url: c.url, key: c.key } }).replace(/</g, '\\u003c') + ';<\/script>';
+    document.open(); document.write(h.replace(/<head>/i, m => m + s)); document.close();
+  };
+  try {
+    const a = await dget();
+    // ログインした人が変わっていないか、裏で確かめ直す
+    if (c && a) { conf().catch(() => {}); load(a.v).catch(() => {}); return open(a.html); }
+    c = await conf(); if (!c) return;
+    const j = await load(a && a.v); open(j.html || a.html);
+  } catch (e) { fail(navigator.onLine === false ? 'ネットにつながっていません' : '開けませんでした。少し待ってからもう一度お試しください。'); }
+})();
+</script>
+</body>
+</html>
