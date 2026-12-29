@@ -41,7 +41,8 @@ a{color:inherit;font-weight:700;padding:12px 24px;border:2px solid currentColor;
   try {
     const a = await dget();
     // ログインした人が変わっていないか、裏で確かめ直す
-    if (c && a) { conf().catch(() => {}); load(a.v).catch(() => {}); return open(a.html); }
+    // 新しい版がドライブにあれば、3秒までは待ってそちらを開く（間に合わなければ覚えている版を開き、新しい版は次から）
+    if (c && a) { conf().catch(() => {}); let j = null; const L = load(a.v).catch(() => null); try { j = await Promise.race([L, new Promise(ok => setTimeout(() => ok(null), 3000))]); } catch (_) {} return open(j && j.html ? j.html : a.html); }
     c = await conf(); if (!c) return;
     const j = await load(a && a.v); open(j.html || a.html);
   } catch (e) { fail(navigator.onLine === false ? 'ネットにつながっていません' : '開けませんでした。少し待ってからもう一度お試しください。'); }
