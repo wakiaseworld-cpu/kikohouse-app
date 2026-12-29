@@ -6,6 +6,10 @@
 <title>シシュたろう</title>
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="シシュたろう">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 html,body{margin:0;height:100%;background:#d6e9cf;color:#1f3a5f;font-family:"DotGothic16","Hiragino Sans",system-ui,sans-serif}
 main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box;text-align:center}
@@ -22,20 +26,21 @@ a{color:inherit;font-weight:700;padding:12px 24px;border:2px solid currentColor;
   const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} };
   const fail = t => { document.getElementById('msg').textContent = t; document.getElementById('back').hidden = false; };
   const post = (u, o) => fetch(u, { method: 'POST', body: JSON.stringify(o), credentials: 'omit' }).then(r => r.json());
-  const tok = get('kh-token'); if (!tok) return location.replace('../');
+  const toLogin = () => { set('kh-next', 'shishu/'); location.replace('../'); };
+  const tok = get('kh-token'); if (!tok) return toLogin();
   const db = () => new Promise((ok, ng) => { const q = indexedDB.open('kh-shishu', 1); q.onupgradeneeded = () => q.result.createObjectStore('b'); q.onsuccess = () => ok(q.result); q.onerror = () => ng(q.error); });
   const dget = async () => { try { const d = await db(); return await new Promise(ok => { const r = d.transaction('b').objectStore('b').get('app'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (_) { return null; } };
   const dput = async v => { try { const d = await db(); d.transaction('b', 'readwrite').objectStore('b').put(v, 'app'); } catch (_) {} };
   let c = null; try { c = JSON.parse(get('kh-shishu')); } catch (_) {}
   const conf = async () => {
     const j = await post(API, { token: tok, fn: 'shishu_getCfg', args: [] });
-    if (j.error === 'auth') { set('kh-token', null); set('kh-shishu', null); location.replace('../'); return null; }
+    if (j.error === 'auth') { set('kh-token', null); set('kh-shishu', null); toLogin(); return null; }
     if (!j.v || !j.v.key) throw new Error(j.error || 'cfg'); set('kh-shishu', JSON.stringify(j.v)); return j.v;
   };
   const load = async have => { const j = await post(c.url, { op: 'app', key: c.key, have }); if (j.error) throw new Error(j.error); if (j.html) await dput({ v: j.v, html: j.html }); return j; };
   const open = h => {
     const o = c.who === 'owner' ? 'いばやし' : 'はまもと';
-    const s = '<script>window.__shishuKiko=' + JSON.stringify({ who: c.who, other: o, back: '../app.html', cfg: { url: c.url, key: c.key } }).replace(/</g, '\\u003c') + ';<\/script>';
+    const s = '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="シシュたろう"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="manifest.webmanifest"><script>window.__shishuKiko=' + JSON.stringify({ who: c.who, other: o, back: '../app.html', cfg: { url: c.url, key: c.key } }).replace(/</g, '\\u003c') + ';<\/script>';
     document.open(); document.write(h.replace(/<head>/i, m => m + s)); document.close();
   };
   try {
